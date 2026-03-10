@@ -1,0 +1,137 @@
+services:
+  # OpenClaw Gateway 主服务
+  openclaw-gateway:
+    image: ${OPENCLAW_IMAGE:-openclaw:local}
+    container_name: openclaw-gateway
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # 取消注释以启用浏览器支持（用于浏览器自动化）
+        # OPENCLAW_INSTALL_BROWSER: "1"
+        # 取消注释以启用 Docker CLI（用于沙箱功能）
+        # OPENCLAW_INSTALL_DOCKER_CLI: "1"
+    
+    environment:
+      HOME: /home/node
+      TERM: xterm-256color
+      # Gateway 认证 Token（必填！）
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      # 允许不安全的私有 WebSocket 连接（开发环境）
+      OPENCLAW_ALLOW_INSECURE_PRIVATE_WS: ${OPENCLAW_ALLOW_INSECURE_PRIVATE_WS:-}
+      # 系统服务标记
+      OPENCLAW_SYSTEMD_UNIT: docker-compose
+      OPENCLAW_SERVICE_MARKER: openclaw
+      OPENCLAW_SERVICE_KIND: gateway
+      OPENCLAW_SERVICE_VERSION: 2026.3.3
+      # Claude AI 会话密钥（可选）
+      CLAUDE_AI_SESSION_KEY: ${CLAUDE_AI_SESSION_KEY:-}
+      CLAUDE_WEB_SESSION_KEY: ${CLAUDE_WEB_SESSION_KEY:-}
+      CLAUDE_WEB_COOKIE: ${CLAUDE_WEB_COOKIE:-}
+    
+    volumes:
+      # 配置目录持久化
+      - ${OPENCLAW_CONFIG_DIR:-./config}:/home/node/.openclaw
+      # 工作区持久化
+      - ${OPENCLAW_WORKSPACE_DIR:-./workspace}:/home/node/.openclaw/workspace
+      ## 如需启用沙箱隔离，取消以下注释：
+      ## (需要构建时添加 OPENCLAW_INSTALL_DOCKER_CLI=1)
+      # - /var/run/docker.sock:/var/run/docker.sock
+    
+    # 如需启用 Docker 组权限，取消以下注释：
+    # group_add:
+    #   - "${DOCKER_GID:-999}"
+    
+    ports:
+      # Gateway 端口
+      - "${OPENCLAW_GATEWAY_PORT:-18789}:18789"
+      # Bridge 端口（可选）
+      - "${OPENCLAW_BRIDGE_PORT:-18790}:18790"
+    
+    init: true
+    restart: unless-stopped
+    
+    # 启动命令
+    command:
+      - node
+      - openclaw.mjs
+      - gateway
+      - --bind
+      - ${OPENCLAW_GATEWAY_BIND:-lan}
+      - --port
+      - "18789"
+      - --allow-unconfigured
+    
+    # 健康检查
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - "-e"
+        - "fetch('http://127.0.0.1:18789/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    
+    # 资源限制（可选）
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: '2.0'
+    #       memory: 2G
+    #     reservations:
+    #       cpus: '0.5'
+    #       memory: 512M
+    
+    # 网络配置
+    networks:
+      - openclaw-network
+  
+  # OpenClaw CLI 辅助服务（用于执行命令）
+  openclaw-cli:
+    image: ${OPENCLAW_IMAGE:-openclaw:local}
+    container_name: openclaw-cli
+    network_mode: "service:openclaw-gateway"
+    
+    cap_drop:
+      - NET_RAW
+      - NET_ADMIN
+    
+    security_opt:
+      - no-new-privileges:true
+    
+    environment:
+      HOME: /home/node
+      TERM: xterm-256color
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      OPENCLAW_ALLOW_INSECURE_PRIVATE_WS: ${OPENCLAW_ALLOW_INSECURE_PRIVATE_WS:-}
+      BROWSER: echo
+      CLAUDE_AI_SESSION_KEY: ${CLAUDE_AI_SESSION_KEY:-}
+      CLAUDE_WEB_SESSION_KEY: ${CLAUDE_WEB_SESSION_KEY:-}
+      CLAUDE_WEB_COOKIE: ${CLAUDE_WEB_COOKIE:-}
+    
+    volumes:
+      - ${OPENCLAW_CONFIG_DIR:-./config}:/home/node/.openclaw
+      - ${OPENCLAW_WORKSPACE_DIR:-./workspace}:/home/node/.openclaw/workspace
+    
+    stdin_open: true
+    tty: true
+    init: true
+    entrypoint: ["node", "openclaw.mjs"]
+    command: ["--help"]
+    
+    depends_on:
+      openclaw-gateway:
+        condition: service_healthy
+
+# 网络配置
+networks:
+  openclaw-network:
+    driver: bridge
+    name: openclaw-network
+
+# 数据卷（可选，用于命名卷）
+# volumes:
+#   openclaw-config:
+#   openclaw-workspace:

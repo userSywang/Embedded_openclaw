@@ -1,0 +1,68 @@
+# OpenClaw Docker 构建忽略文件
+
+.git
+.worktrees
+.bun-cache
+.bun
+.tmp
+**/.tmp
+.DS_Store
+**/.DS_Store
+
+# 媒体文件
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.mp4
+*.mov
+*.wav
+*.mp3
+
+# 依赖目录
+node_modules
+**/node_modules
+.pnpm-store
+**/.pnpm-store
+
+# 构建缓存
+.turbo
+**/.turbo
+.cache
+**/.cache
+
+# 日志和临时文件
+*.log
+tmp
+**/tmp
+logs/
+
+# 构建产物（会在容器内重新构建）
+dist
+**/dist
+
+# 大型应用树（CLI 构建不需要）
+apps/
+assets/
+Peekaboo/
+Swabble/
+Core/
+Users/
+vendor/
+
+# 测试相关
+coverage
+**/coverage
+*.trace
+
+# 部署包文件（不需要打包进镜像）
+openclaw-docker-deploy/
+backups/
+*.md
+!README.md
+
+# 环境文件
+.env
+.env.*
+!.env.example
